@@ -1,11 +1,11 @@
 /**
  * 订阅额度圆环 — 左侧边栏底部指示器（渲染层模块）
  *
- * 在左侧边栏底部（.sidebar-footer）挂一个圆环按钮：
- *   - 上半弧 = 5 小时限额剩余百分比，下半弧 = 每周限额剩余百分比
- *   - 两段弧各自按剩余比例填充，并各自按剩余档位变色（绿 / 琥珀 / 红）
- *   - 悬停弹出提示（各窗口剩余百分比，带状态色点）
- *   - 点击打开详情卡片（进度条 + 重置倒计时 + 刷新按钮；OpenCode Go 还有「每月限额」）
+ * 在左侧边栏底部（.sidebar-footer）挂一个圆环：
+ *   - 外圈上半弧 = 5 小时额度剩余，下半弧 = 每周额度剩余；灰色 = 已消耗，主题色 = 剩余
+ *   - 环心为四角星标记（剩余偏低时改用警告/错误色）；数据缺失 / 加载中 / 刷新失败（过期）时显示 --
+ *   - 悬停弹出提示（各窗口剩余百分比 + 重置时间，带状态色点）
+ *   - 点击圆环打开详情卡片（进度条 + 重置倒计时 + 刷新按钮；OpenCode Go 还有「每月限额」）
  *   - 只在主进程判定「当前模型属于 Codex 或 OpenCode Go 订阅供应商」时显示
  *
  * 数据经 pi.dispatch("plugin.call", …) → main.js 的 onRendererCall：
@@ -20,7 +20,7 @@ const STRINGS = {
     session: "5 小时限额",
     week: "每周限额",
     month: "每月限额",
-    tip: (label, p) => `${label} · 剩余 ${p}`,
+    tip: (label, p, reset) => `${label} · 剩余 ${p}${reset ? ` · ${reset}` : ""}`,
     aria: (title, s, w, m) =>
       `${title}：${[
         s ? `5 小时限额剩余 ${s}` : "",
@@ -56,7 +56,7 @@ const STRINGS = {
     session: "5-hour limit",
     week: "Weekly limit",
     month: "Monthly limit",
-    tip: (label, p) => `${label} · ${p} left`,
+    tip: (label, p, reset) => `${label} · ${p} left${reset ? ` · ${reset}` : ""}`,
     aria: (title, s, w, m) =>
       `${title}: ${[
         s ? `5-hour limit ${s} left` : "",
@@ -93,29 +93,38 @@ const STRINGS = {
 const CSS = `
 .cqr-widget{position:relative;display:none;flex:0 0 auto;align-items:center;margin-left:2px}
 .cqr-widget[data-state="ready"],.cqr-widget[data-state="loading"],.cqr-widget[data-state="error"]{display:inline-flex}
-.cqr-ring-btn{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;padding:0;margin:0;border:0;border-radius:999px;background:transparent;color:var(--ds-text-secondary,#8b93a1);cursor:pointer;transition:background .18s ease,color .18s ease,transform .18s ease}
-.cqr-ring-btn:hover{background:color-mix(in oklab,currentColor 12%,transparent);color:var(--ds-text-primary,#fff)}
-.cqr-ring-btn:active{transform:scale(.94)}
-.cqr-ring-btn:focus-visible{outline:1px solid var(--ds-focus,#526fff);outline-offset:2px}
+.cqr-ring-btn{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;padding:0;margin:0;border:0;border-radius:999px;background:transparent;color:var(--ds-text-secondary,#8b93a1);cursor:pointer;font:inherit;transition:background .18s ease,color .18s ease,transform .18s ease}
+.cqr-ring-btn:hover{background:color-mix(in oklab,currentColor 10%,transparent);color:var(--ds-text-primary,#fff)}
+.cqr-ring-btn:active{transform:scale(.95)}
+.cqr-ring-btn:focus-visible{outline:1px solid var(--ds-focus,#526fff);outline-offset:1px}
 .cqr-ring{display:block;overflow:visible}
 .cqr-ring-track{fill:none;stroke:color-mix(in oklab,currentColor 16%,transparent);stroke-width:2.8;stroke-linecap:round}
-.cqr-arc{fill:none;stroke-width:2.8;stroke-linecap:round;stroke-dasharray:100 100;stroke-dashoffset:100;transition:stroke-dashoffset .6s cubic-bezier(.22,1,.36,1),stroke .25s ease,opacity .25s ease}
-.cqr-arc[data-tone="ok"]{stroke:#34d399}
-.cqr-arc[data-tone="warning"]{stroke:#fbbf24}
-.cqr-arc[data-tone="critical"]{stroke:#fb7185}
-.cqr-widget[data-state="loading"] .cqr-arc{stroke:#9da5b4;opacity:.55;animation:cqr-pulse 1.35s ease-in-out infinite}
-.cqr-widget[data-state="error"] .cqr-ring-track{stroke:#fb7185;opacity:.4}
-.cqr-widget[data-state="error"] .cqr-arc{stroke:#fb7185;opacity:.35}
-@keyframes cqr-pulse{0%,100%{opacity:.3}50%{opacity:.75}}
+.cqr-arc{fill:none;stroke-width:2.8;stroke-linecap:round;stroke-dasharray:100 100;stroke-dashoffset:100;transition:stroke-dashoffset .55s cubic-bezier(.22,1,.36,1),stroke .25s ease,opacity .25s ease}
+.cqr-arc[data-tone="ok"]{stroke:var(--ds-accent,#8ab4ff)}
+.cqr-arc[data-tone="warning"]{stroke:var(--ds-warning,#fbbf24)}
+.cqr-arc[data-tone="critical"]{stroke:var(--ds-error,#fb7185)}
+.cqr-spark{fill:currentColor;opacity:.55;transition:opacity .18s ease,fill .25s ease}
+.cqr-ring-btn:hover .cqr-spark{opacity:.95}
+.cqr-widget[data-tone="warning"] .cqr-spark{fill:var(--ds-warning,#fbbf24);opacity:.85}
+.cqr-widget[data-tone="critical"] .cqr-spark{fill:var(--ds-error,#fb7185);opacity:.95}
+.cqr-pct{display:none;fill:var(--ds-text-secondary,#9da5b4);font-size:8.4px;font-weight:700;font-variant-numeric:tabular-nums;text-anchor:middle;dominant-baseline:central;pointer-events:none}
+.cqr-widget[data-state="loading"] .cqr-pct,.cqr-widget[data-state="error"] .cqr-pct,.cqr-widget[data-stale="true"] .cqr-pct{display:block}
+.cqr-widget[data-state="loading"] .cqr-ring{animation:cqr-pulse 1.35s ease-in-out infinite}
+.cqr-widget[data-state="loading"] .cqr-spark,.cqr-widget[data-state="error"] .cqr-spark,.cqr-widget[data-stale="true"] .cqr-spark{display:none}
+.cqr-widget[data-stale="true"] .cqr-arc{opacity:.35}
+.cqr-widget[data-state="error"] .cqr-ring-track{stroke:var(--ds-error,#fb7185);opacity:.4}
+@keyframes cqr-pulse{0%,100%{opacity:.35}50%{opacity:.85}}
 .cqr-tip{display:none;position:absolute;right:-2px;bottom:calc(100% + 8px);z-index:600;padding:10px 12px;border-radius:12px;background:var(--ds-bg-elevated-opaque,#2b2b2e);border:1px solid color-mix(in oklab,var(--ds-text-primary,#fff) 12%,transparent);box-shadow:0 12px 30px rgba(0,0,0,.4);color:var(--ds-text-primary,#fff);font-size:12.5px;font-weight:600;line-height:1.6;white-space:nowrap;pointer-events:none;text-align:left}
 .cqr-widget:hover .cqr-tip,.cqr-widget:focus-within .cqr-tip{display:block}
 .cqr-tip-line{display:flex;align-items:center;gap:8px}
 .cqr-tip-line+.cqr-tip-line{margin-top:3px}
 .cqr-tip-line::before{content:"";flex:0 0 auto;width:7px;height:7px;border-radius:999px;background:var(--cqr-tone,#8b93a1);box-shadow:0 0 7px color-mix(in oklab,var(--cqr-tone,#8b93a1) 60%,transparent)}
-.cqr-tip-line[data-tone="ok"]{--cqr-tone:#34d399}
-.cqr-tip-line[data-tone="warning"]{--cqr-tone:#fbbf24}
-.cqr-tip-line[data-tone="critical"]{--cqr-tone:#fb7185}
+.cqr-tip-line[data-tone="ok"]{--cqr-tone:var(--ds-accent,#8ab4ff)}
+.cqr-tip-line[data-tone="warning"]{--cqr-tone:var(--ds-warning,#fbbf24)}
+.cqr-tip-line[data-tone="critical"]{--cqr-tone:var(--ds-error,#fb7185)}
 .cqr-tip-line:empty{display:none}
+.cqr-tip-stale{margin-top:5px;padding-top:5px;border-top:1px solid color-mix(in oklab,var(--ds-text-primary,#fff) 10%,transparent);color:var(--ds-warning,#fbbf24);font-size:11px;font-weight:500;white-space:normal;max-width:260px}
+.cqr-tip-stale:empty{display:none}
 .cqr-card{position:fixed;z-index:650;min-width:292px;max-width:340px;padding:14px 16px 12px;border-radius:14px;background:linear-gradient(180deg,color-mix(in oklab,var(--ds-bg-elevated-opaque,#2b2b2e) 94%,#fff 6%),var(--ds-bg-elevated-opaque,#2b2b2e));border:1px solid color-mix(in oklab,var(--ds-text-primary,#fff) 12%,transparent);box-shadow:0 18px 44px rgba(0,0,0,.45),inset 0 1px 0 color-mix(in oklab,#fff 8%,transparent);color:var(--ds-text-primary,#fff);font-size:12.5px;line-height:1.45;text-align:left}
 .cqr-card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:2px;font-weight:650;font-size:13.5px;letter-spacing:.1px}
 .cqr-card-title{display:inline-flex;align-items:center;gap:8px;min-width:0}
@@ -123,14 +132,14 @@ const CSS = `
 .cqr-card-close{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;padding:0;border:0;border-radius:999px;background:transparent;color:var(--ds-text-secondary,#9da5b4);cursor:pointer;font:inherit;font-size:12px;font-weight:500;transition:background .15s ease,color .15s ease}
 .cqr-card-close:hover{color:var(--ds-text-primary,#fff);background:color-mix(in oklab,currentColor 12%,transparent)}
 .cqr-card-row{margin:12px 0 0}
-.cqr-card-row[data-tone="ok"]{--cqr-tone:#34d399}
-.cqr-card-row[data-tone="warning"]{--cqr-tone:#fbbf24}
-.cqr-card-row[data-tone="critical"]{--cqr-tone:#fb7185}
+.cqr-card-row[data-tone="ok"]{--cqr-tone:var(--ds-accent,#8ab4ff)}
+.cqr-card-row[data-tone="warning"]{--cqr-tone:var(--ds-warning,#fbbf24)}
+.cqr-card-row[data-tone="critical"]{--cqr-tone:var(--ds-error,#fb7185)}
 .cqr-card-row-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:6px}
 .cqr-card-row-label{color:var(--ds-text-secondary,#9da5b4);font-size:12px;font-weight:500}
 .cqr-card-row-value{font-weight:650;font-size:14px;font-variant-numeric:tabular-nums;letter-spacing:.2px}
 .cqr-card-track{height:7px;border-radius:999px;background:color-mix(in oklab,var(--ds-text-primary,#fff) 10%,transparent);box-shadow:inset 0 1px 2px rgba(0,0,0,.25);overflow:hidden}
-.cqr-card-fill{height:100%;border-radius:999px;background:linear-gradient(90deg,var(--cqr-tone,#34d399),color-mix(in oklab,var(--cqr-tone,#34d399) 68%,#fff 32%));box-shadow:0 0 10px color-mix(in oklab,var(--cqr-tone,#34d399) 45%,transparent);transition:width .5s cubic-bezier(.22,1,.36,1)}
+.cqr-card-fill{height:100%;border-radius:999px;background:linear-gradient(90deg,var(--cqr-tone,#8ab4ff),color-mix(in oklab,var(--cqr-tone,#8ab4ff) 68%,#fff 32%));box-shadow:0 0 10px color-mix(in oklab,var(--cqr-tone,#8ab4ff) 45%,transparent);transition:width .5s cubic-bezier(.22,1,.36,1)}
 .cqr-card-meta{display:flex;justify-content:space-between;gap:12px;margin-top:6px;color:var(--ds-text-secondary,#9da5b4);font-size:11px;font-variant-numeric:tabular-nums}
 .cqr-card-plan{margin-top:10px;padding-top:9px;border-top:1px solid color-mix(in oklab,var(--ds-text-primary,#fff) 8%,transparent);color:var(--ds-text-secondary,#9da5b4);font-size:11px}
 .cqr-card-note{margin:12px 0 4px;color:var(--ds-text-secondary,#9da5b4)}
@@ -213,7 +222,7 @@ function setTipLine(lineEl, meter, label, s) {
     lineEl.removeAttribute("data-tone");
     return;
   }
-  lineEl.textContent = s.tip(label, pct(rem));
+  lineEl.textContent = s.tip(label, pct(rem), untilText(meter.resetsAt, s));
   lineEl.setAttribute("data-tone", toneFor(rem));
 }
 
@@ -278,24 +287,30 @@ function buildRoot() {
   root = document.createElement("div");
   root.className = "cqr-widget";
   root.setAttribute("data-state", "hidden");
+  const spark =
+    '<path class="cqr-spark" d="M14 8.8C14.5 12 16 13.5 19.2 14C16 14.5 14.5 16 14 19.2C13.5 16 12 14.5 8.8 14C12 13.5 13.5 12 14 8.8Z"></path>';
   root.innerHTML =
     '<button type="button" class="cqr-ring-btn">' +
     '<svg class="cqr-ring" viewBox="0 0 28 28" width="28" height="28" aria-hidden="true" focusable="false">' +
-    '<path class="cqr-ring-track" d="M4.34 11.41 A10 10 0 0 1 23.66 11.41"></path>' +
-    '<path class="cqr-ring-track" d="M4.34 16.59 A10 10 0 0 0 23.66 16.59"></path>' +
-    '<path class="cqr-arc cqr-arc-session" pathLength="100" d="M4.34 11.41 A10 10 0 0 1 23.66 11.41"></path>' +
-    '<path class="cqr-arc cqr-arc-week" pathLength="100" d="M4.34 16.59 A10 10 0 0 0 23.66 16.59"></path>' +
+    '<path class="cqr-ring-track" d="M4.15 11.36 A10.2 10.2 0 0 1 23.85 11.36"></path>' +
+    '<path class="cqr-ring-track" d="M4.15 16.64 A10.2 10.2 0 0 0 23.85 16.64"></path>' +
+    '<path class="cqr-arc cqr-arc-session" pathLength="100" d="M4.15 11.36 A10.2 10.2 0 0 1 23.85 11.36"></path>' +
+    '<path class="cqr-arc cqr-arc-week" pathLength="100" d="M4.15 16.64 A10.2 10.2 0 0 0 23.85 16.64"></path>' +
+    spark +
+    '<text class="cqr-pct" x="14" y="14">--</text>' +
     "</svg>" +
     "</button>" +
-    '<div class="cqr-tip" role="tooltip"><div class="cqr-tip-line cqr-tip-session"></div><div class="cqr-tip-line cqr-tip-week"></div><div class="cqr-tip-line cqr-tip-month"></div></div>';
+    '<div class="cqr-tip" role="tooltip"><div class="cqr-tip-line cqr-tip-session"></div><div class="cqr-tip-line cqr-tip-week"></div><div class="cqr-tip-line cqr-tip-month"></div><div class="cqr-tip-stale"></div></div>';
   refs = {
     btn: root.querySelector(".cqr-ring-btn"),
     arcSession: root.querySelector(".cqr-arc-session"),
     arcWeek: root.querySelector(".cqr-arc-week"),
+    pct: root.querySelector(".cqr-pct"),
     tip: root.querySelector(".cqr-tip"),
     session: root.querySelector(".cqr-tip-session"),
     week: root.querySelector(".cqr-tip-week"),
     month: root.querySelector(".cqr-tip-month"),
+    stale: root.querySelector(".cqr-tip-stale"),
   };
   refs.btn.addEventListener("click", onRingClick);
   root.addEventListener("mouseenter", positionTip);
@@ -342,6 +357,7 @@ function apply(res) {
   if (!res || res.active !== true || res.status === "hidden") {
     root.setAttribute("data-state", "hidden");
     root.removeAttribute("data-tone");
+    root.removeAttribute("data-stale");
     closeCard();
     return;
   }
@@ -356,44 +372,60 @@ function apply(res) {
       (v) => typeof v === "number" && Number.isFinite(v),
     );
     const worst = remainings.length ? Math.min(...remainings) : 100;
+    const stale = !!res.error;
     root.setAttribute("data-state", "ready");
     root.setAttribute("data-tone", toneFor(worst));
+    if (stale) root.setAttribute("data-stale", "true");
+    else root.removeAttribute("data-stale");
     setArc(refs.arcSession, session);
     setArc(refs.arcWeek, week);
+    refs.pct.textContent = "--";
     setTipLine(refs.session, session, s.session, s);
     setTipLine(refs.week, week, s.week, s);
     setTipLine(refs.month, month, s.month, s);
+    if (refs.stale) refs.stale.textContent = stale ? s.refreshFailed : "";
+    const parts = [];
+    const addPart = (label, meter) => {
+      const rem = remainingOf(meter);
+      if (rem === null) return;
+      const reset = untilText(meter.resetsAt, s);
+      parts.push(`${label} ${pct(rem)}${reset ? `，${reset}` : ""}`);
+    };
+    addPart(s.session, session);
+    addPart(s.week, week);
+    addPart(s.month, month);
     refs.btn.setAttribute(
       "aria-label",
-      s.aria(
-        title,
-        session ? pct(session.remaining) : "",
-        week ? pct(week.remaining) : "",
-        month ? pct(month.remaining) : "",
-      ),
+      parts.length ? `${title}：${parts.join("；")}${stale ? `（${s.refreshFailed}）` : ""}` : `${title}: --`,
     );
   } else if (res.status === "loading") {
     root.setAttribute("data-state", "loading");
     root.removeAttribute("data-tone");
+    root.removeAttribute("data-stale");
     refs.arcSession.removeAttribute("data-tone");
     refs.arcWeek.removeAttribute("data-tone");
-    refs.arcSession.style.strokeDashoffset = String(ARC_FULL * 0.38);
-    refs.arcWeek.style.strokeDashoffset = String(ARC_FULL * 0.38);
+    refs.arcSession.style.strokeDashoffset = String(ARC_FULL);
+    refs.arcWeek.style.strokeDashoffset = String(ARC_FULL);
+    refs.pct.textContent = "--";
     setTipLine(refs.week, null, "", s);
     setTipLine(refs.month, null, "", s);
+    if (refs.stale) refs.stale.textContent = "";
     refs.session.removeAttribute("data-tone");
     refs.session.textContent = s.loading;
     refs.btn.setAttribute("aria-label", s.ariaLoading(title));
   } else {
     root.setAttribute("data-state", "error");
     root.removeAttribute("data-tone");
+    root.removeAttribute("data-stale");
     refs.arcSession.removeAttribute("data-tone");
     refs.arcWeek.removeAttribute("data-tone");
     refs.arcSession.style.strokeDashoffset = String(ARC_FULL);
     refs.arcWeek.style.strokeDashoffset = String(ARC_FULL);
+    refs.pct.textContent = "--";
     const msg = errorText(s, res);
     setTipLine(refs.week, null, "", s);
     setTipLine(refs.month, null, "", s);
+    if (refs.stale) refs.stale.textContent = "";
     refs.session.removeAttribute("data-tone");
     refs.session.textContent = msg;
     refs.btn.setAttribute("aria-label", `${title}: ${msg}`);
