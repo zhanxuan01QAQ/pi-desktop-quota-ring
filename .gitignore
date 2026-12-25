@@ -1,0 +1,6 @@
+node_modules/
+dist/
+*.piplug
+*.log
+.DS_Store
+Thumbs.db
