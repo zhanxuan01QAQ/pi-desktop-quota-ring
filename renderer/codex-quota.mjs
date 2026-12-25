@@ -2,9 +2,10 @@
  * 订阅额度圆环 — 左侧边栏底部指示器（渲染层模块）
  *
  * 在左侧边栏底部（.sidebar-footer）挂一个圆环按钮：
- *   - 环弧 = 5 小时限额剩余百分比，旁边的小圆点按各窗口里最低的剩余额变色
- *   - 悬停弹出提示：「5 小时限额 · 剩余 77%」「每周限额 · 剩余 1%」（OpenCode Go 还有「每月限额」）
- *   - 点击打开详情卡片（进度条 + 重置倒计时 + 刷新按钮）
+ *   - 上半弧 = 5 小时限额剩余百分比，下半弧 = 每周限额剩余百分比
+ *   - 两段弧各自按剩余比例填充，并各自按剩余档位变色（绿 / 琥珀 / 红）
+ *   - 悬停弹出提示（各窗口剩余百分比，带状态色点）
+ *   - 点击打开详情卡片（进度条 + 重置倒计时 + 刷新按钮；OpenCode Go 还有「每月限额」）
  *   - 只在主进程判定「当前模型属于 Codex 或 OpenCode Go 订阅供应商」时显示
  *
  * 数据经 pi.dispatch("plugin.call", …) → main.js 的 onRendererCall：
@@ -12,8 +13,7 @@
  */
 
 const POLL_MS = 1000;
-const RING_R = 8;
-const RING_C = 2 * Math.PI * RING_R;
+const ARC_FULL = 100;
 
 const STRINGS = {
   zh: {
@@ -93,40 +93,52 @@ const STRINGS = {
 const CSS = `
 .cqr-widget{position:relative;display:none;flex:0 0 auto;align-items:center;margin-left:2px}
 .cqr-widget[data-state="ready"],.cqr-widget[data-state="loading"],.cqr-widget[data-state="error"]{display:inline-flex}
-.cqr-ring-btn{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;margin:0;border:0;border-radius:999px;background:transparent;color:var(--ds-text-secondary,#9da5b4);cursor:pointer;transition:background .15s ease,color .15s ease}
+.cqr-ring-btn{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;padding:0;margin:0;border:0;border-radius:999px;background:transparent;color:var(--ds-text-secondary,#8b93a1);cursor:pointer;transition:background .18s ease,color .18s ease,transform .18s ease}
 .cqr-ring-btn:hover{background:color-mix(in oklab,currentColor 12%,transparent);color:var(--ds-text-primary,#fff)}
-.cqr-ring-btn:focus-visible{outline:1px solid var(--ds-focus,#526fff);outline-offset:1px}
+.cqr-ring-btn:active{transform:scale(.94)}
+.cqr-ring-btn:focus-visible{outline:1px solid var(--ds-focus,#526fff);outline-offset:2px}
 .cqr-ring{display:block;overflow:visible}
-.cqr-ring-track{stroke:color-mix(in oklab,currentColor 20%,transparent)}
-.cqr-ring-arc{stroke:currentColor;stroke-dasharray:50.2655;stroke-dashoffset:50.2655;transition:stroke-dashoffset .45s ease}
-.cqr-dot{fill:transparent}
-.cqr-widget[data-tone="ok"] .cqr-dot{fill:#7fd88f}
-.cqr-widget[data-tone="warning"] .cqr-dot{fill:#f5a742}
-.cqr-widget[data-tone="critical"] .cqr-dot{fill:#f87171}
-.cqr-widget[data-state="loading"] .cqr-ring-arc,.cqr-widget[data-state="error"] .cqr-ring-arc{opacity:.4}
-.cqr-tip{display:none;position:absolute;right:-2px;bottom:calc(100% + 8px);z-index:600;padding:9px 12px;border-radius:10px;background:var(--ds-bg-elevated-opaque,#2b2b2e);border:1px solid color-mix(in oklab,var(--ds-text-primary,#fff) 12%,transparent);box-shadow:0 10px 28px rgba(0,0,0,.35);color:var(--ds-text-primary,#fff);font-size:13px;font-weight:600;line-height:1.55;white-space:nowrap;pointer-events:none;text-align:left}
+.cqr-ring-track{fill:none;stroke:color-mix(in oklab,currentColor 16%,transparent);stroke-width:2.8;stroke-linecap:round}
+.cqr-arc{fill:none;stroke-width:2.8;stroke-linecap:round;stroke-dasharray:100 100;stroke-dashoffset:100;transition:stroke-dashoffset .6s cubic-bezier(.22,1,.36,1),stroke .25s ease,opacity .25s ease}
+.cqr-arc[data-tone="ok"]{stroke:#34d399}
+.cqr-arc[data-tone="warning"]{stroke:#fbbf24}
+.cqr-arc[data-tone="critical"]{stroke:#fb7185}
+.cqr-widget[data-state="loading"] .cqr-arc{stroke:#9da5b4;opacity:.55;animation:cqr-pulse 1.35s ease-in-out infinite}
+.cqr-widget[data-state="error"] .cqr-ring-track{stroke:#fb7185;opacity:.4}
+.cqr-widget[data-state="error"] .cqr-arc{stroke:#fb7185;opacity:.35}
+@keyframes cqr-pulse{0%,100%{opacity:.3}50%{opacity:.75}}
+.cqr-tip{display:none;position:absolute;right:-2px;bottom:calc(100% + 8px);z-index:600;padding:10px 12px;border-radius:12px;background:var(--ds-bg-elevated-opaque,#2b2b2e);border:1px solid color-mix(in oklab,var(--ds-text-primary,#fff) 12%,transparent);box-shadow:0 12px 30px rgba(0,0,0,.4);color:var(--ds-text-primary,#fff);font-size:12.5px;font-weight:600;line-height:1.6;white-space:nowrap;pointer-events:none;text-align:left}
 .cqr-widget:hover .cqr-tip,.cqr-widget:focus-within .cqr-tip{display:block}
+.cqr-tip-line{display:flex;align-items:center;gap:8px}
+.cqr-tip-line+.cqr-tip-line{margin-top:3px}
+.cqr-tip-line::before{content:"";flex:0 0 auto;width:7px;height:7px;border-radius:999px;background:var(--cqr-tone,#8b93a1);box-shadow:0 0 7px color-mix(in oklab,var(--cqr-tone,#8b93a1) 60%,transparent)}
+.cqr-tip-line[data-tone="ok"]{--cqr-tone:#34d399}
+.cqr-tip-line[data-tone="warning"]{--cqr-tone:#fbbf24}
+.cqr-tip-line[data-tone="critical"]{--cqr-tone:#fb7185}
 .cqr-tip-line:empty{display:none}
-.cqr-card{position:fixed;z-index:650;min-width:280px;max-width:340px;padding:12px 14px;border-radius:12px;background:var(--ds-bg-elevated-opaque,#2b2b2e);border:1px solid color-mix(in oklab,var(--ds-text-primary,#fff) 12%,transparent);box-shadow:0 12px 32px rgba(0,0,0,.35);color:var(--ds-text-primary,#fff);font-size:12.5px;line-height:1.45;text-align:left}
-.cqr-card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:4px;font-weight:600;font-size:13px}
-.cqr-card-close{background:transparent;border:0;border-radius:6px;color:var(--ds-text-secondary,#9da5b4);cursor:pointer;font:inherit;font-weight:500;padding:2px 6px}
-.cqr-card-close:hover{color:var(--ds-text-primary,#fff);background:color-mix(in oklab,currentColor 10%,transparent)}
-.cqr-card-row{margin:9px 0 0}
-.cqr-card-row-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:5px}
-.cqr-card-row-label{color:var(--ds-text-secondary,#9da5b4);font-size:12px}
-.cqr-card-row-value{font-weight:600;font-variant-numeric:tabular-nums}
-.cqr-card-track{height:6px;border-radius:999px;background:color-mix(in oklab,var(--ds-text-primary,#fff) 12%,transparent);overflow:hidden}
-.cqr-card-fill{height:100%;border-radius:999px;background:#7fd88f;transition:width .3s ease}
-.cqr-card-row[data-tone="warning"] .cqr-card-fill{background:#f5a742}
-.cqr-card-row[data-tone="critical"] .cqr-card-fill{background:#f87171}
-.cqr-card-meta{display:flex;justify-content:space-between;gap:12px;margin-top:4px;color:var(--ds-text-secondary,#9da5b4);font-size:11px}
-.cqr-card-plan{margin-top:8px;color:var(--ds-text-secondary,#9da5b4);font-size:11px}
-.cqr-card-note{margin:8px 0 2px;color:var(--ds-text-secondary,#9da5b4)}
-.cqr-card-error{margin:8px 0 2px;color:#f5a742}
-.cqr-card-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:10px;color:var(--ds-text-secondary,#9da5b4);font-size:11px}
+.cqr-card{position:fixed;z-index:650;min-width:292px;max-width:340px;padding:14px 16px 12px;border-radius:14px;background:linear-gradient(180deg,color-mix(in oklab,var(--ds-bg-elevated-opaque,#2b2b2e) 94%,#fff 6%),var(--ds-bg-elevated-opaque,#2b2b2e));border:1px solid color-mix(in oklab,var(--ds-text-primary,#fff) 12%,transparent);box-shadow:0 18px 44px rgba(0,0,0,.45),inset 0 1px 0 color-mix(in oklab,#fff 8%,transparent);color:var(--ds-text-primary,#fff);font-size:12.5px;line-height:1.45;text-align:left}
+.cqr-card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:2px;font-weight:650;font-size:13.5px;letter-spacing:.1px}
+.cqr-card-title{display:inline-flex;align-items:center;gap:8px;min-width:0}
+.cqr-card-badge{flex:0 0 auto;width:11px;height:11px;border-radius:999px;background:conic-gradient(from 170deg,#34d399 0 34%,transparent 34% 66%,#38bdf8 66% 100%);box-shadow:0 0 9px rgba(52,211,153,.4)}
+.cqr-card-close{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;padding:0;border:0;border-radius:999px;background:transparent;color:var(--ds-text-secondary,#9da5b4);cursor:pointer;font:inherit;font-size:12px;font-weight:500;transition:background .15s ease,color .15s ease}
+.cqr-card-close:hover{color:var(--ds-text-primary,#fff);background:color-mix(in oklab,currentColor 12%,transparent)}
+.cqr-card-row{margin:12px 0 0}
+.cqr-card-row[data-tone="ok"]{--cqr-tone:#34d399}
+.cqr-card-row[data-tone="warning"]{--cqr-tone:#fbbf24}
+.cqr-card-row[data-tone="critical"]{--cqr-tone:#fb7185}
+.cqr-card-row-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:6px}
+.cqr-card-row-label{color:var(--ds-text-secondary,#9da5b4);font-size:12px;font-weight:500}
+.cqr-card-row-value{font-weight:650;font-size:14px;font-variant-numeric:tabular-nums;letter-spacing:.2px}
+.cqr-card-track{height:7px;border-radius:999px;background:color-mix(in oklab,var(--ds-text-primary,#fff) 10%,transparent);box-shadow:inset 0 1px 2px rgba(0,0,0,.25);overflow:hidden}
+.cqr-card-fill{height:100%;border-radius:999px;background:linear-gradient(90deg,var(--cqr-tone,#34d399),color-mix(in oklab,var(--cqr-tone,#34d399) 68%,#fff 32%));box-shadow:0 0 10px color-mix(in oklab,var(--cqr-tone,#34d399) 45%,transparent);transition:width .5s cubic-bezier(.22,1,.36,1)}
+.cqr-card-meta{display:flex;justify-content:space-between;gap:12px;margin-top:6px;color:var(--ds-text-secondary,#9da5b4);font-size:11px;font-variant-numeric:tabular-nums}
+.cqr-card-plan{margin-top:10px;padding-top:9px;border-top:1px solid color-mix(in oklab,var(--ds-text-primary,#fff) 8%,transparent);color:var(--ds-text-secondary,#9da5b4);font-size:11px}
+.cqr-card-note{margin:12px 0 4px;color:var(--ds-text-secondary,#9da5b4)}
+.cqr-card-error{margin:12px 0 4px;color:#fbbf24}
+.cqr-card-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px;color:var(--ds-text-secondary,#9da5b4);font-size:11px}
 .cqr-card-updated{font-variant-numeric:tabular-nums}
-.cqr-card-refresh{background:transparent;border:0;border-radius:6px;color:inherit;cursor:pointer;font:inherit;padding:2px 6px}
-.cqr-card-refresh:hover{color:var(--ds-text-primary,#fff);background:color-mix(in oklab,currentColor 10%,transparent)}
+.cqr-card-refresh{padding:3px 11px;border-radius:999px;border:1px solid color-mix(in oklab,var(--ds-text-primary,#fff) 12%,transparent);background:color-mix(in oklab,var(--ds-text-primary,#fff) 5%,transparent);color:inherit;cursor:pointer;font:inherit;font-weight:500;transition:background .15s ease,color .15s ease,border-color .15s ease}
+.cqr-card-refresh:hover{color:var(--ds-text-primary,#fff);background:color-mix(in oklab,var(--ds-text-primary,#fff) 12%,transparent);border-color:color-mix(in oklab,var(--ds-text-primary,#fff) 20%,transparent)}
 `;
 
 let piRef = null;
@@ -175,6 +187,34 @@ function toneFor(remaining) {
   if (remaining <= 10) return "critical";
   if (remaining <= 25) return "warning";
   return "ok";
+}
+
+function remainingOf(meter) {
+  return meter && typeof meter.remaining === "number" && Number.isFinite(meter.remaining) ? meter.remaining : null;
+}
+
+function setArc(arcEl, meter) {
+  if (!arcEl) return;
+  const rem = remainingOf(meter);
+  if (rem === null) {
+    arcEl.removeAttribute("data-tone");
+    arcEl.style.strokeDashoffset = String(ARC_FULL);
+    return;
+  }
+  arcEl.setAttribute("data-tone", toneFor(rem));
+  arcEl.style.strokeDashoffset = String(ARC_FULL * (1 - clamp01(rem / 100)));
+}
+
+function setTipLine(lineEl, meter, label, s) {
+  if (!lineEl) return;
+  const rem = remainingOf(meter);
+  if (rem === null) {
+    lineEl.textContent = "";
+    lineEl.removeAttribute("data-tone");
+    return;
+  }
+  lineEl.textContent = s.tip(label, pct(rem));
+  lineEl.setAttribute("data-tone", toneFor(rem));
 }
 
 function untilText(iso, s) {
@@ -240,16 +280,18 @@ function buildRoot() {
   root.setAttribute("data-state", "hidden");
   root.innerHTML =
     '<button type="button" class="cqr-ring-btn">' +
-    '<svg class="cqr-ring" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false">' +
-    '<circle class="cqr-ring-track" cx="12" cy="12" r="8" fill="none" stroke-width="2.4"></circle>' +
-    '<circle class="cqr-ring-arc" cx="12" cy="12" r="8" fill="none" stroke-width="2.4" stroke-linecap="round" transform="rotate(-90 12 12)"></circle>' +
-    '<circle class="cqr-dot" cx="6.3" cy="17.7" r="2.1"></circle>' +
+    '<svg class="cqr-ring" viewBox="0 0 28 28" width="28" height="28" aria-hidden="true" focusable="false">' +
+    '<path class="cqr-ring-track" d="M4.34 11.41 A10 10 0 0 1 23.66 11.41"></path>' +
+    '<path class="cqr-ring-track" d="M4.34 16.59 A10 10 0 0 0 23.66 16.59"></path>' +
+    '<path class="cqr-arc cqr-arc-session" pathLength="100" d="M4.34 11.41 A10 10 0 0 1 23.66 11.41"></path>' +
+    '<path class="cqr-arc cqr-arc-week" pathLength="100" d="M4.34 16.59 A10 10 0 0 0 23.66 16.59"></path>' +
     "</svg>" +
     "</button>" +
     '<div class="cqr-tip" role="tooltip"><div class="cqr-tip-line cqr-tip-session"></div><div class="cqr-tip-line cqr-tip-week"></div><div class="cqr-tip-line cqr-tip-month"></div></div>';
   refs = {
     btn: root.querySelector(".cqr-ring-btn"),
-    arc: root.querySelector(".cqr-ring-arc"),
+    arcSession: root.querySelector(".cqr-arc-session"),
+    arcWeek: root.querySelector(".cqr-arc-week"),
     tip: root.querySelector(".cqr-tip"),
     session: root.querySelector(".cqr-tip-session"),
     week: root.querySelector(".cqr-tip-week"),
@@ -316,11 +358,11 @@ function apply(res) {
     const worst = remainings.length ? Math.min(...remainings) : 100;
     root.setAttribute("data-state", "ready");
     root.setAttribute("data-tone", toneFor(worst));
-    const base = session?.remaining ?? week?.remaining ?? month?.remaining ?? 0;
-    refs.arc.style.strokeDashoffset = String(RING_C * (1 - clamp01(base / 100)));
-    refs.session.textContent = session ? s.tip(s.session, pct(session.remaining)) : "";
-    refs.week.textContent = week ? s.tip(s.week, pct(week.remaining)) : "";
-    refs.month.textContent = month ? s.tip(s.month, pct(month.remaining)) : "";
+    setArc(refs.arcSession, session);
+    setArc(refs.arcWeek, week);
+    setTipLine(refs.session, session, s.session, s);
+    setTipLine(refs.week, week, s.week, s);
+    setTipLine(refs.month, month, s.month, s);
     refs.btn.setAttribute(
       "aria-label",
       s.aria(
@@ -333,19 +375,27 @@ function apply(res) {
   } else if (res.status === "loading") {
     root.setAttribute("data-state", "loading");
     root.removeAttribute("data-tone");
-    refs.arc.style.strokeDashoffset = String(RING_C);
+    refs.arcSession.removeAttribute("data-tone");
+    refs.arcWeek.removeAttribute("data-tone");
+    refs.arcSession.style.strokeDashoffset = String(ARC_FULL * 0.38);
+    refs.arcWeek.style.strokeDashoffset = String(ARC_FULL * 0.38);
+    setTipLine(refs.week, null, "", s);
+    setTipLine(refs.month, null, "", s);
+    refs.session.removeAttribute("data-tone");
     refs.session.textContent = s.loading;
-    refs.week.textContent = "";
-    refs.month.textContent = "";
     refs.btn.setAttribute("aria-label", s.ariaLoading(title));
   } else {
     root.setAttribute("data-state", "error");
     root.removeAttribute("data-tone");
-    refs.arc.style.strokeDashoffset = String(RING_C);
+    refs.arcSession.removeAttribute("data-tone");
+    refs.arcWeek.removeAttribute("data-tone");
+    refs.arcSession.style.strokeDashoffset = String(ARC_FULL);
+    refs.arcWeek.style.strokeDashoffset = String(ARC_FULL);
     const msg = errorText(s, res);
+    setTipLine(refs.week, null, "", s);
+    setTipLine(refs.month, null, "", s);
+    refs.session.removeAttribute("data-tone");
     refs.session.textContent = msg;
-    refs.week.textContent = "";
-    refs.month.textContent = "";
     refs.btn.setAttribute("aria-label", `${title}: ${msg}`);
   }
   if (cardLayer) renderCard(s, res);
@@ -512,7 +562,10 @@ function renderCard(s, res) {
   cardEl.setAttribute("aria-label", title);
 
   const head = el("div", "cqr-card-head");
-  const titleEl = el("span", "cqr-card-title", title);
+  const titleEl = el("span", "cqr-card-title");
+  const badge = el("span", "cqr-card-badge");
+  badge.setAttribute("aria-hidden", "true");
+  titleEl.append(badge, document.createTextNode(title));
   const close = el("button", "cqr-card-close", s.close);
   close.type = "button";
   close.addEventListener("click", closeCard);
