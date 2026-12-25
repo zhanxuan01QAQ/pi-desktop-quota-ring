@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "io.github.zhanxuan01qaq.quota-ring",
   "name": "订阅额度圆环",
-  "version": "0.4.0",
+  "version": "0.6.0",
   "main": "main.js",
   "author": "zhanxuan01QAQ",
   "license": "MIT",
@@ -13,9 +13,9 @@
   },
   "categories": ["desktop-system"],
   "keywords": ["codex", "chatgpt", "opencode", "opencode-go", "quota", "usage", "额度", "订阅", "侧边栏"],
-  "description": "在左侧边栏底部显示一个订阅额度圆环：外圈上半弧显示 5 小时限额剩余、下半弧显示每周限额剩余，每段弧各自按剩余比例填充，灰色表示已消耗、主题色表示剩余（偏低时改用警告/错误色），环心为四角星标记；数据缺失、加载中或刷新失败（过期）时环心显示 --。悬停提示显示各窗口剩余百分比与重置时间，点击打开详情卡片。支持 Codex（ChatGPT 订阅，读 ~/.codex/auth.json）与 OpenCode Go（用插件设置里的 API Key，另含每月限额），只在当前输入框选中的模型属于对应订阅供应商时显示，切换到它时自动刷新。",
-  "safetyNotes": "只读。Codex 请求 GET chatgpt.com/backend-api/wham/usage（404 时回退 /backend-api/codex/usage），凭据来自本机 ~/.codex/auth.json（或 $CODEX_HOME/auth.json）；OpenCode Go 请求 GET opencode.ai/zen/go/v1/usage，凭据是你填在本插件设置里的 OpenCode Go API Key。两类请求都只在当前模型属于对应订阅供应商时发出；令牌只用于请求头，不写日志、不传给渲染层、不修改任何文件。renderer.extension 仅用于在左侧边栏底部绘制本插件自己的圆环与提示，并读取输入框当前模型的显示文字以判断是否切到对应供应商。",
-  "changelog": "0.4.0 — 参照 Codex 额度圆环设计重做单环外观：一个圆环，上半弧 = 5 小时限额、下半弧 = 每周限额；灰色 = 已消耗、主题色（--ds-accent）= 剩余、偏低时用警告/错误色；环心为四角星标记；数据缺失、加载中或刷新失败（过期）时环心显示 --；悬停提示补充各窗口重置时间与过期说明。\n0.3.0 — 重做圆环与卡片视觉：上半弧 = 5 小时限额、下半弧 = 每周限额（两段各自按剩余比例填充并各自按绿/琥珀/红变色）；悬停提示改为带状态色点；详情卡片升级（徽标标题、渐变进度条、胶囊刷新按钮、分隔线）。\n0.2.2 — 修复详情卡片与悬停提示在左侧栏位置过靠左时溢出屏幕的问题：卡片优先显示在圆环右侧并夹在视口内，悬停提示同样自动夹取；窗口缩放时重新定位。\n0.2.1 — 补齐 i18n.zh-CN（插件中心上架要求），无功能变化。\n0.2.0 — 新增 OpenCode Go 支持（插件设置填 API Key；滚动 5 小时 / 每周 / 每月三档），圆环标题与提示按当前供应商切换；插件改名「订阅额度圆环」并改用 GitHub 仓库 id。\n0.1.0 — 首个版本：左侧边栏底部 Codex 额度圆环（5 小时 + 每周），悬停提示、点击详情卡片，切换模型后自动显示并刷新。",
+  "description": "在左侧边栏底部显示一个订阅额度圆环：外圈上半弧显示 5 小时限额剩余、下半弧显示每周限额剩余，每段弧各自按剩余比例填充，灰色表示已消耗、主题色表示剩余（偏低时改用警告/错误色），环心为四角星标记；数据缺失、加载中或刷新失败（过期）时环心显示 --。悬停提示显示各窗口剩余百分比与重置时间，点击打开详情卡片。支持 Codex（ChatGPT 订阅，只读固定路径 ~/.codex/auth.json）与 OpenCode Go（在插件设置输入一次，Windows 下自动用 DPAPI 加密保存并清空设置框；解密失败时回退环境变量 OPENCODE_GO_API_KEY，另含每月限额），只在当前输入框选中的模型属于对应订阅供应商时显示，切换到它时自动刷新。",
+  "safetyNotes": "只读。Codex 请求 GET chatgpt.com/backend-api/wham/usage（404 时回退 /backend-api/codex/usage），凭据仅来自固定路径 ~/.codex/auth.json：拒绝符号链接与目录，最多读取 256 KiB，不接受 CODEX_HOME 改路径；OpenCode Go 请求 GET opencode.ai/zen/go/v1/usage，密钥在插件设置输入后经 Windows DPAPI（当前用户）加密保存到插件数据目录并从设置字段清空，启动时自动解密；解密失败或非 Windows 时回退环境变量 OPENCODE_GO_API_KEY。两类请求都只在当前模型属于对应订阅供应商时发出；响应体最多解析 512 KiB；令牌只用于请求头，不写日志、不传给渲染层、不修改任何源码或配置文件。renderer.extension 仅用于在左侧边栏底部绘制本插件自己的圆环与提示，并读取输入框当前模型的显示文字以判断是否切到对应供应商。",
+  "changelog": "0.6.0 — OpenCode Go 密钥改用 Windows DPAPI（当前用户）加密保存：在插件设置输入一次后自动加密写入插件数据目录并清空设置字段，启动时自动解密；旧版明文设置自动迁移；解密失败或非 Windows 回退环境变量 OPENCODE_GO_API_KEY；保留 Codex 固定路径凭据读取、符号链接/目录拒绝、响应 512 KiB 上限等安全加固。\n0.5.0 — 安全加固：Codex 凭据只读固定路径 ~/.codex/auth.json，拒绝符号链接/目录与 CODEX_HOME 重定向，并用同一文件描述符限长读取；HTTP 响应体最多解析 512 KiB，超限按格式异常处理。\n0.4.1 — 性能专项优化（不改变现有视觉、交互与功能）：去掉渲染层每秒 IPC 轮询，改为模型标签变更事件驱动并在可见时按 refreshSeconds 同步，另保留 15 秒低频 DOM 兜底；倒计时完全本地计算，只在详情卡片打开或提示悬停/聚焦时更新对应文本；详情卡片改为原地更新而非每秒重建 DOM；窗口隐藏或侧栏折叠不可见时暂停倒计时、轮询与动画；主进程设置读取改为 plugin:settingsChanged 事件缓存并延长模型列表缓存、限制条目数；卸载/重载时清理观察器、计时器与监听并丢弃在途请求结果。\n0.4.0 — 参照 Codex 额度圆环设计重做单环外观：一个圆环，上半弧 = 5 小时限额、下半弧 = 每周限额；灰色 = 已消耗、主题色（--ds-accent）= 剩余、偏低时用警告/错误色；环心为四角星标记；数据缺失、加载中或刷新失败（过期）时环心显示 --；悬停提示补充各窗口重置时间与过期说明。\n0.3.0 — 重做圆环与卡片视觉：上半弧 = 5 小时限额、下半弧 = 每周限额（两段各自按剩余比例填充并各自按绿/琥珀/红变色）；悬停提示改为带状态色点；详情卡片升级（徽标标题、渐变进度条、胶囊刷新按钮、分隔线）。\n0.2.2 — 修复详情卡片与悬停提示在左侧栏位置过靠左时溢出屏幕的问题：卡片优先显示在圆环右侧并夹在视口内，悬停提示同样自动夹取；窗口缩放时重新定位。\n0.2.1 — 补齐 i18n.zh-CN（插件中心上架要求），无功能变化。\n0.2.0 — 新增 OpenCode Go 支持（滚动 5 小时 / 每周 / 每月三档），圆环标题与提示按当前供应商切换；插件改名「订阅额度圆环」并改用 GitHub 仓库 id。\n0.1.0 — 首个版本：左侧边栏底部 Codex 额度圆环（5 小时 + 每周），悬停提示、点击详情卡片，切换模型后自动显示并刷新。",
   "permissions": ["renderer.extension", "models.list", "net.fetch"],
   "renderer": "renderer/codex-quota.mjs",
   "rendererActions": ["plugin.call"],
@@ -29,28 +29,28 @@
         "key": "opencodeApiKey",
         "type": "string",
         "default": "",
-        "title": "OpenCode Go API 密钥",
-        "description": "在 opencode.ai/console 的「账户 → 个人 API 密钥」创建。只用于查询 OpenCode Go 订阅额度，保存在本机插件设置中。"
+        "title": "OpenCode Go API 密钥（输入一次，自动加密保存）",
+        "description": "在 opencode.ai/console 的「账户 → 个人 API 密钥」创建。保存后立即用 Windows DPAPI（当前用户）加密保存到插件数据目录并自动清空此设置框；下次启动自动解密。非 Windows 请改用环境变量 OPENCODE_GO_API_KEY。"
       },
       {
         "key": "refreshSeconds",
         "type": "number",
         "default": 60,
         "title": "自动刷新间隔（秒）",
-        "description": "切换到订阅模型时会立即刷新一次；这里是之后的轮询间隔，范围 15–3600 秒。"
+        "description": "切换到订阅模型时会立即刷新一次；这里是之后的同步/刷新间隔，范围 15–3600 秒。"
       }
     ]
   },
   "i18n": {
     "en": {
       "name": "Subscription Quota Ring",
-      "description": "A single quota ring at the bottom of the left sidebar: the top arc shows the 5-hour limit left and the bottom arc shows the weekly limit left, each filled by its own remaining share with gray for consumed and the theme accent for remaining (warning/error tint when low), plus a four-point star in the center; the center shows -- while loading, missing, or stale after a failed refresh. Hovering shows remaining percentages with reset times and clicking opens a details card. Supports Codex (ChatGPT subscription, reads ~/.codex/auth.json) and OpenCode Go (uses the API key in this plugin's settings, including the monthly window). Visible only while the current composer model belongs to the matching subscription provider, and refreshes when you switch to it.",
-      "safetyNotes": "Read-only. Codex calls GET chatgpt.com/backend-api/wham/usage (falling back to /backend-api/codex/usage on 404) using ~/.codex/auth.json (or $CODEX_HOME/auth.json); OpenCode Go calls GET opencode.ai/zen/go/v1/usage with the OpenCode Go API key you enter in this plugin's settings. Requests are made only while the current model belongs to the matching subscription provider. Tokens are used only in request headers: never logged, never passed to the renderer, never written to files. renderer.extension only draws this plugin's own ring and tooltip in the left sidebar footer and reads the composer's current model label to tell which provider is active."
+      "description": "A single quota ring at the bottom of the left sidebar: the top arc shows the 5-hour limit left and the bottom arc shows the weekly limit left, each filled by its own remaining share with gray for consumed and the theme accent for remaining (warning/error tint when low), plus a four-point star in the center; the center shows -- while loading, missing, or stale after a failed refresh. Hovering shows remaining percentages with reset times and clicking opens a details card. Supports Codex (ChatGPT subscription, reads the fixed path ~/.codex/auth.json) and OpenCode Go (enter once in plugin settings; on Windows the key is encrypted with DPAPI and the field is cleared; falls back to the OPENCODE_GO_API_KEY environment variable; includes the monthly window). Visible only while the current composer model belongs to the matching subscription provider, and refreshes when you switch to it.",
+      "safetyNotes": "Read-only. Codex calls GET chatgpt.com/backend-api/wham/usage (falling back to /backend-api/codex/usage on 404) using only the fixed path ~/.codex/auth.json: symlinks and directories are rejected, at most 256 KiB is read, and CODEX_HOME path overrides are ignored. OpenCode Go calls GET opencode.ai/zen/go/v1/usage; a key entered in plugin settings is encrypted with Windows DPAPI (current user), written to the plugin data directory, and cleared from the setting field; it is decrypted on startup, with the OPENCODE_GO_API_KEY environment variable as fallback on failure or non-Windows. Requests are made only while the current model belongs to the matching subscription provider. At most 512 KiB of a response body is parsed. Tokens are used only in request headers: never logged, never passed to the renderer, and never written to source or config files. renderer.extension only draws this plugin's own ring and tooltip in the left sidebar footer and reads the composer's current model label to tell which provider is active."
     },
     "zh-CN": {
       "name": "订阅额度圆环",
-      "description": "在左侧边栏底部显示一个订阅额度圆环：外圈上半弧显示 5 小时限额剩余、下半弧显示每周限额剩余，每段弧各自按剩余比例填充，灰色表示已消耗、主题色表示剩余（偏低时改用警告/错误色），环心为四角星标记；数据缺失、加载中或刷新失败（过期）时环心显示 --。悬停提示显示各窗口剩余百分比与重置时间，点击打开详情卡片。支持 Codex（ChatGPT 订阅，读 ~/.codex/auth.json）与 OpenCode Go（用插件设置里的 API Key，另含每月限额），只在当前输入框选中的模型属于对应订阅供应商时显示，切换到它时自动刷新。",
-      "safetyNotes": "只读。Codex 请求 GET chatgpt.com/backend-api/wham/usage（404 时回退 /backend-api/codex/usage），凭据来自本机 ~/.codex/auth.json（或 $CODEX_HOME/auth.json）；OpenCode Go 请求 GET opencode.ai/zen/go/v1/usage，凭据是你填在本插件设置里的 OpenCode Go API Key。两类请求都只在当前模型属于对应订阅供应商时发出；令牌只用于请求头，不写日志、不传给渲染层、不修改任何文件。renderer.extension 仅用于在左侧边栏底部绘制本插件自己的圆环与提示，并读取输入框当前模型的显示文字以判断是否切到对应供应商。"
+      "description": "在左侧边栏底部显示一个订阅额度圆环：外圈上半弧显示 5 小时限额剩余、下半弧显示每周限额剩余，每段弧各自按剩余比例填充，灰色表示已消耗、主题色表示剩余（偏低时改用警告/错误色），环心为四角星标记；数据缺失、加载中或刷新失败（过期）时环心显示 --。悬停提示显示各窗口剩余百分比与重置时间，点击打开详情卡片。支持 Codex（ChatGPT 订阅，只读固定路径 ~/.codex/auth.json）与 OpenCode Go（在插件设置输入一次，Windows 下自动用 DPAPI 加密保存并清空设置框；解密失败时回退环境变量 OPENCODE_GO_API_KEY，另含每月限额），只在当前输入框选中的模型属于对应订阅供应商时显示，切换到它时自动刷新。",
+      "safetyNotes": "只读。Codex 请求 GET chatgpt.com/backend-api/wham/usage（404 时回退 /backend-api/codex/usage），凭据仅来自固定路径 ~/.codex/auth.json：拒绝符号链接与目录，最多读取 256 KiB，不接受 CODEX_HOME 改路径；OpenCode Go 请求 GET opencode.ai/zen/go/v1/usage，密钥在插件设置输入后经 Windows DPAPI（当前用户）加密保存到插件数据目录并从设置字段清空，启动时自动解密；解密失败或非 Windows 时回退环境变量 OPENCODE_GO_API_KEY。两类请求都只在当前模型属于对应订阅供应商时发出；响应体最多解析 512 KiB；令牌只用于请求头，不写日志、不传给渲染层、不修改任何源码或配置文件。renderer.extension 仅用于在左侧边栏底部绘制本插件自己的圆环与提示，并读取输入框当前模型的显示文字以判断是否切到对应供应商。"
     }
   }
 }
