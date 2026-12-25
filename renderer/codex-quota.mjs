@@ -142,6 +142,7 @@ let cardLayer = null;
 let cardEl = null;
 let onDocPointer = null;
 let onDocKey = null;
+let onResize = null;
 
 // ── 文案与小工具 ──────────────────────────────────────────────────────────────
 
@@ -249,11 +250,14 @@ function buildRoot() {
   refs = {
     btn: root.querySelector(".cqr-ring-btn"),
     arc: root.querySelector(".cqr-ring-arc"),
+    tip: root.querySelector(".cqr-tip"),
     session: root.querySelector(".cqr-tip-session"),
     week: root.querySelector(".cqr-tip-week"),
     month: root.querySelector(".cqr-tip-month"),
   };
   refs.btn.addEventListener("click", onRingClick);
+  root.addEventListener("mouseenter", positionTip);
+  root.addEventListener("focusin", positionTip);
 }
 
 function mount() {
@@ -361,13 +365,59 @@ function onRingClick(event) {
 function positionCard() {
   if (!cardEl || !root) return;
   const rect = root.getBoundingClientRect();
+  const margin = 10;
+  const gap = 10;
   if (!rect.width || !rect.height) {
+    cardEl.style.left = "auto";
+    cardEl.style.top = "auto";
     cardEl.style.right = "16px";
     cardEl.style.bottom = "56px";
     return;
   }
-  cardEl.style.right = `${Math.max(10, window.innerWidth - rect.right)}px`;
-  cardEl.style.bottom = `${Math.max(10, window.innerHeight - rect.top + 10)}px`;
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const cw = cardEl.offsetWidth || 280;
+  const ch = cardEl.offsetHeight;
+  // 水平：优先放在圆环右侧，其次左侧，最后夹在视口内
+  let left;
+  if (rect.right + gap + cw <= vw - margin) left = rect.right + gap;
+  else if (rect.left - gap - cw >= margin) left = rect.left - gap - cw;
+  else left = rect.right - cw;
+  left = Math.max(margin, Math.min(left, Math.max(margin, vw - cw - margin)));
+  cardEl.style.left = `${Math.round(left)}px`;
+  cardEl.style.right = "auto";
+  // 垂直：底边与圆环底边对齐，夹在视口内
+  if (ch > 0) {
+    const top = Math.max(margin, Math.min(rect.bottom - ch, Math.max(margin, vh - ch - margin)));
+    cardEl.style.top = `${Math.round(top)}px`;
+    cardEl.style.bottom = "auto";
+  } else {
+    cardEl.style.top = "auto";
+    cardEl.style.bottom = `${Math.max(margin, vh - rect.top + gap)}px`;
+  }
+}
+
+function positionTip() {
+  if (!root || !refs?.tip) return;
+  const tip = refs.tip;
+  const rect = root.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+  const margin = 10;
+  const gap = 8;
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  tip.style.position = "fixed";
+  tip.style.right = "auto";
+  tip.style.bottom = "auto";
+  const tw = tip.offsetWidth;
+  const th = tip.offsetHeight;
+  if (!tw || !th) return;
+  const left = Math.max(margin, Math.min(rect.right - tw, Math.max(margin, vw - tw - margin)));
+  let top = rect.top - th - gap;
+  if (top < margin) top = rect.bottom + gap;
+  top = Math.max(margin, Math.min(top, Math.max(margin, vh - th - margin)));
+  tip.style.left = `${Math.round(left)}px`;
+  tip.style.top = `${Math.round(top)}px`;
 }
 
 function openCard() {
@@ -397,6 +447,8 @@ function openCard() {
   };
   document.addEventListener("pointerdown", onDocPointer, true);
   document.addEventListener("keydown", onDocKey, true);
+  onResize = () => positionCard();
+  window.addEventListener("resize", onResize);
 
   tickTimer = setInterval(() => {
     if (cardLayer && lastRes) renderCard(t(), lastRes);
@@ -414,6 +466,10 @@ function closeCard() {
   if (onDocKey) {
     document.removeEventListener("keydown", onDocKey, true);
     onDocKey = null;
+  }
+  if (onResize) {
+    window.removeEventListener("resize", onResize);
+    onResize = null;
   }
   if (tickTimer) {
     clearInterval(tickTimer);
@@ -543,6 +599,8 @@ function cleanup() {
   closeCard();
   if (root) {
     refs?.btn?.removeEventListener("click", onRingClick);
+    root.removeEventListener("mouseenter", positionTip);
+    root.removeEventListener("focusin", positionTip);
     root.remove();
     root = null;
     refs = {};
